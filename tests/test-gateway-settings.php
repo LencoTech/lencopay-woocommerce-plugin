@@ -148,4 +148,19 @@ class Test_Gateway_Settings extends Lenco_Test_Case {
         $this->assertSame( 0, $exit_code );
         $this->assertStringContainsString( 'Requires Plugins: woocommerce', file_get_contents( LENCO_PLUGIN_FILE ) );
     }
+
+    public function test_migration_loads_no_translations() {
+        // It runs before WordPress allows them, and would log a notice on every store that updates.
+        update_option( 'woocommerce_lenco_settings', array( 'environment' => 'sandbox' ) );
+        $translated = 0;
+        add_filter( 'gettext', function ( $text ) use ( &$translated ) {
+            $translated++;
+            return $text;
+        } );
+
+        lenco_migrate_settings();
+
+        $this->assertSame( 0, $translated );
+        $this->assertNotEmpty( get_option( 'woocommerce_lenco_settings' )['test_secret_key'] );
+    }
 }

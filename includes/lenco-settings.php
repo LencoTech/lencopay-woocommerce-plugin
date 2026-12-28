@@ -5,6 +5,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
+ * The sandbox key every new store starts with. It is public and moves no real money.
+ */
+function lenco_default_test_secret_key() {
+    return '993bed87f9d592566a6cce2cefd79363d1b7e95af3e1e6642b294ce5fc8c59f6';
+}
+
+/**
  * Settings saved before 2.0.0 had one key for both environments. Both old keys stay saved, so 1.2.0 can be reinstalled.
  */
 function lenco_migrate_settings() {
@@ -13,11 +20,10 @@ function lenco_migrate_settings() {
         return;
     }
 
-    $fields        = lenco_payment_gateway_settings();
     $old_key       = isset( $settings['secret_key'] ) ? $settings['secret_key'] : '';
     $is_production = isset( $settings['environment'] ) && 'production' === $settings['environment'];
 
-    $settings['test_secret_key'] = ! $is_production && $old_key ? $old_key : $fields['test_secret_key']['default'];
+    $settings['test_secret_key'] = ! $is_production && $old_key ? $old_key : lenco_default_test_secret_key();
     $settings['live_secret_key'] = $is_production ? $old_key : '';
     update_option( 'woocommerce_lenco_settings', $settings );
 }
@@ -64,7 +70,7 @@ function lenco_payment_gateway_settings() {
             'type' => 'password',
             'description' => 'Used only for test payments. You can keep the shared key that is already filled in.',
             // Lenco's public sandbox key, shared by every store. It can't take real payments.
-            'default' => '993bed87f9d592566a6cce2cefd79363d1b7e95af3e1e6642b294ce5fc8c59f6',
+            'default' => lenco_default_test_secret_key(),
         ),
         'channels' => array(
             'title' => 'Payment Channels',
