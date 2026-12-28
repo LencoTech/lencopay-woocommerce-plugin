@@ -2,7 +2,7 @@
 /*
 Plugin Name: Lenco Payment Gateway
 Description: A WooCommerce plugin to integrate Lenco payment gateway.
-Version: 1.1
+Version: 1.2.0
 Author: Lenco Technologies Inc.
 */
 

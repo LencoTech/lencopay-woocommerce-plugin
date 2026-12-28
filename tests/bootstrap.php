@@ -20,6 +20,14 @@ tests_add_filter( 'muplugins_loaded', function () {
 // WooCommerce needs its tables before any test runs.
 tests_add_filter( 'setup_theme', function () {
     WC_Install::install();
+
+    // Run with LENCO_TEST_HPOS=1 to keep orders in WooCommerce's own tables, as new stores do.
+    if ( getenv( 'LENCO_TEST_HPOS' ) ) {
+        wc_get_container()->get( Automattic\WooCommerce\Internal\DataStores\Orders\DataSynchronizer::class )->create_database_tables();
+        add_filter( 'pre_option_woocommerce_custom_orders_table_enabled', function () {
+            return 'yes';
+        } );
+    }
 } );
 
 require $lenco_tests_dir . '/includes/bootstrap.php';

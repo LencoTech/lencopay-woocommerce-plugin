@@ -6,6 +6,23 @@
 
 The Lenco Payment Gateway Plugin for WooCommerce allows you to accept payments via Lenco, a secure payment platform supporting card and mobile money transactions. Follow these steps to install, configure, and use the plugin.
 
+## Security: update to 1.2.0
+
+Versions 1.0 and 1.1 are unsafe. Anyone could mark an order as paid without paying. Version 1.2.0 confirms every payment with Lenco before it changes an order.
+
+1. Install 1.2.0 with the steps below. Choose **Replace current with uploaded** if WordPress asks. Your settings and keys are kept.
+2. If you can't update now, **deactivate** the plugin. Turning Lenco off in its settings is not enough.
+3. Compare past Lenco orders with the payments in your Lenco dashboard before you rely on them.
+
+What else changed:
+
+- Customers place the order first, then pay for it in the Lenco window.
+- Lenco charges the order's own currency. The Currency setting is gone. Lenco is offered only when your store's currency (WooCommerce > Settings > General) is ZMW, USD or KES.
+- If an order is **On hold**, read its notes. Lenco had not confirmed the payment yet, or it didn't match the order. Check it in your Lenco dashboard before you send the goods.
+- If a customer closes their browser before the Lenco window reports the payment, the order stays unpaid. Find the payment in your Lenco dashboard by its reference, which starts with `wc-` and the order's ID.
+
+The plugin works with the classic checkout (the `[woocommerce_checkout]` shortcode).
+
 ## Installation Guide
 
 1. Download the plugin as a ZIP file [here](https://github.com/LencoTech/lencopay-woocommerce-plugin/archive/refs/heads/main.zip).
@@ -37,11 +54,7 @@ The Lenco Payment Gateway Plugin for WooCommerce allows you to accept payments v
    - Select the payment channels you want to enable (card, or mobile-money) both are set by default.
 5. **Success Redirect URL:**
    - Enter the URL where customers will be redirected after a successful payment. Redirects to the store by default.
-6. **Failure Redirect URL:**
-   - Enter the URL where customers will be redirected after a failed payment. Redirects to the store by default.
-7. **Currency:**
-   - Select the currency for transactions (e.g., Zambian Kwacha, Euro, British Pound, US Dollar, South African Rand).
-8. **Environment:**
+6. **Environment:**
    - Choose the environment for transactions (Production or Sandbox). By default, the environment is set to sandbox.
 
 ## License
