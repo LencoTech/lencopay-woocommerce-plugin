@@ -41,6 +41,13 @@ class WC_Gateway_Lenco extends WC_Payment_Gateway {
         $this->form_fields = lenco_payment_gateway_settings();
     }
 
+    /**
+     * Off until payments are confirmed with Lenco before an order is marked as paid.
+     */
+    public function is_available() {
+        return false;
+    }
+
     public function payment_fields() {
         if ($this->description) {
             echo wpautop(wptexturize($this->description));
