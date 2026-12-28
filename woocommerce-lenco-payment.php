@@ -6,6 +6,7 @@ Version: 1.2.0
 Author: Lenco Technologies Inc.
 Requires PHP: 7.4
 Requires Plugins: woocommerce
+Update URI: https://plugins.lenco.co/woocommerce/update.json
 */
 
 // Exit if accessed directly
@@ -19,6 +20,10 @@ define( 'LENCO_PLUGIN_FILE', __FILE__ );
 add_action('plugins_loaded', 'init_lenco_payment_gateway');
 
 function init_lenco_payment_gateway() {
+
+    // Updates are offered even while WooCommerce is off.
+    include_once(plugin_dir_path(__FILE__) . 'includes/class-wc-lenco-updater.php');
+    ( new WC_Lenco_Updater( plugin_basename( LENCO_PLUGIN_FILE ) ) )->register();
 
     if (!class_exists('WC_Payment_Gateway')) return;
 
