@@ -66,14 +66,28 @@ class WC_Lenco_Order_Payment {
 
     /**
      * Call this once Lenco gives a payment page. Until then nobody can pay, so a wrong key that is corrected
-     * doesn't hold the order.
+     * doesn't hold the order. Returns false if the order is busy.
      */
-    public function save_key_id( WC_Order $order, string $reference ): void {
-        $this->change( $order->get_id(), function ( WC_Order $saved ) use ( $reference ) {
+    public function save_key_id( WC_Order $order, string $reference ): bool {
+        $is_saved = $this->change( $order->get_id(), function ( WC_Order $saved ) use ( $reference ) {
             $this->update_entry( $saved, $reference, array( 'key_id' => $this->client->get_key_id() ) );
             $saved->save();
+            return true;
         } );
         $order->read_meta_data( true );
+        return true === $is_saved;
+    }
+
+    /**
+     * Whether the customer was ever given this payment's page.
+     */
+    public function can_be_paid( WC_Order $order, string $reference ): bool {
+        $entry = $this->get_entry( $order, $reference );
+        return null !== $entry && '' !== $entry['key_id'];
+    }
+
+    public function count_references( WC_Order $order ): int {
+        return count( $this->get_entries( $order ) );
     }
 
     public function find_order_id( string $reference ): int {

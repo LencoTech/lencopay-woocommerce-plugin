@@ -5,7 +5,6 @@
  */
 abstract class Lenco_Test_Case extends WP_UnitTestCase {
 
-    const PUBLIC_KEY = 'pub-qa-test';
     const SECRET_KEY = 'qa-test-secret';
 
     /** Every request made to Lenco since fake_lenco(), as url, method, headers and body. */
@@ -21,7 +20,6 @@ abstract class Lenco_Test_Case extends WP_UnitTestCase {
         update_option( 'woocommerce_lenco_settings', array_merge( array(
             'enabled'         => 'yes',
             'title'           => 'Pay with Lenco',
-            'public_key'      => self::PUBLIC_KEY,
             'test_secret_key' => self::SECRET_KEY,
             'live_secret_key' => '',
             'channels'        => array( 'card', 'mobile-money' ),
@@ -65,6 +63,43 @@ abstract class Lenco_Test_Case extends WP_UnitTestCase {
         );
     }
 
+    protected function started( $reference = null, $url = 'https://pay.sandbox.lenco.co/hosted/qa-test' ) {
+        return function ( $request ) use ( $reference, $url ) {
+            $data = array( 'reference' => $reference ? $reference : $request['body']['reference'], 'paymentUrl' => $url );
+            return $this->reply( array( 'status' => true, 'data' => $data ), 201 );
+        };
+    }
+
+    /** Lenco's answer about a payment. It is for the reference that was asked about unless the changes say otherwise. */
+    protected function payment_is( $status, array $changes = array() ) {
+        return function ( $request ) use ( $status, $changes ) {
+            return $this->reply( array(
+                'status' => true,
+                'data'   => array_merge( array(
+                    'reference'        => rawurldecode( basename( $request['url'] ) ),
+                    'lencoReference'   => '263480001',
+                    'status'           => $status,
+                    'amount'           => '100.00',
+                    'currency'         => 'ZMW',
+                    'type'             => 'card',
+                    'reasonForFailure' => null,
+                ), $changes ),
+            ) );
+        };
+    }
+
+    /** An order whose customer was sent to Lenco's payment page. */
+    protected function create_started_order( $price = '100.00' ) {
+        $order = $this->create_order( $price );
+        $this->fake_lenco( array( $this->started() ) );
+        ( new WC_Gateway_Lenco() )->process_payment( $order->get_id() );
+        return wc_get_order( $order->get_id() );
+    }
+
+    protected function reference_of( WC_Order $order ) {
+        return ( new WC_Gateway_Lenco() )->get_order_payment()->current_reference( wc_get_order( $order->get_id() ) );
+    }
+
     protected function refusal( $error_code, $http_code, $message = 'QA Test message' ) {
         return $this->reply( array( 'status' => false, 'message' => $message, 'errorCode' => $error_code ), $http_code );
     }
@@ -102,13 +137,5 @@ abstract class Lenco_Test_Case extends WP_UnitTestCase {
         $order->set_status( $status );
         $order->save();
         return $order;
-    }
-
-    protected function receipt( WC_Order $order, $key = null ) {
-        $_GET['key'] = null === $key ? $order->get_order_key() : $key;
-        ob_start();
-        do_action( 'woocommerce_receipt_lenco', $order->get_id() );
-        unset( $_GET['key'] );
-        return ob_get_clean();
     }
 }

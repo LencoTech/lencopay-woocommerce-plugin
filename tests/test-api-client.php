@@ -8,7 +8,7 @@ class Test_API_Client extends Lenco_Test_Case {
         return new WC_Lenco_API_Client( self::SECRET_KEY, $sandbox );
     }
 
-    private function started( $url = 'https://pay.lenco.co/hosted/qa-test', $reference = self::REFERENCE ) {
+    private function started_reply( $url = 'https://pay.lenco.co/hosted/qa-test', $reference = self::REFERENCE ) {
         return $this->reply( array( 'status' => true, 'data' => array( 'reference' => $reference, 'paymentUrl' => $url ) ), 201 );
     }
 
@@ -32,7 +32,7 @@ class Test_API_Client extends Lenco_Test_Case {
     }
 
     public function test_start_payment_sends_the_payload() {
-        $this->fake_lenco( array( $this->started() ) );
+        $this->fake_lenco( array( $this->started_reply() ) );
 
         $result = $this->start();
 
@@ -62,7 +62,7 @@ class Test_API_Client extends Lenco_Test_Case {
     }
 
     public function test_uses_the_sandbox_address_in_sandbox_mode() {
-        $this->fake_lenco( array( $this->payment(), $this->started( 'https://pay.sandbox.lenco.co/hosted/qa-test' ) ) );
+        $this->fake_lenco( array( $this->payment(), $this->started_reply( 'https://pay.sandbox.lenco.co/hosted/qa-test' ) ) );
 
         $this->client( true )->get_payment( self::REFERENCE );
         $result = $this->client( true )->start_payment( array( 'reference' => self::REFERENCE ) );
@@ -156,7 +156,7 @@ class Test_API_Client extends Lenco_Test_Case {
             '',
             null,
         );
-        $this->fake_lenco( array_map( array( $this, 'started' ), $urls ) );
+        $this->fake_lenco( array_map( array( $this, 'started_reply' ), $urls ) );
 
         foreach ( $urls as $url ) {
             $result = $this->start();
