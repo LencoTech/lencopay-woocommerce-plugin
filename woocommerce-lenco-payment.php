@@ -11,22 +11,29 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
+define( 'LENCO_PLUGIN_FILE', __FILE__ );
+
 // Initialize the gateway class when WooCommerce is fully loaded
 add_action('plugins_loaded', 'init_lenco_payment_gateway');
 
 function init_lenco_payment_gateway() {
 
-    include_once(plugin_dir_path(__FILE__) . 'includes/lenco-settings.php');
-    include_once(plugin_dir_path(__FILE__) . 'includes/lenco-pay.php');
-
-
     if (!class_exists('WC_Payment_Gateway')) return;
+
+    include_once(plugin_dir_path(__FILE__) . 'includes/lenco-settings.php');
+    include_once(plugin_dir_path(__FILE__) . 'includes/class-wc-lenco-payment-gateway.php');
+
+    add_action('woocommerce_receipt_lenco', 'lenco_receipt_page');
 
     add_filter('woocommerce_payment_gateways', 'add_lenco_gateway');
     function add_lenco_gateway($methods) {
         $methods[] = 'WC_Gateway_Lenco';
         return $methods;
     }
+}
+
+function lenco_receipt_page( $order_id ) {
+    ( new WC_Gateway_Lenco() )->receipt_page( $order_id );
 }
 
 function lenco_plugin_action_links( $links ) {

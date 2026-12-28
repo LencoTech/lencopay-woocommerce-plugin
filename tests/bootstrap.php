@@ -23,3 +23,4 @@ tests_add_filter( 'setup_theme', function () {
 } );
 
 require $lenco_tests_dir . '/includes/bootstrap.php';
+require_once __DIR__ . '/class-lenco-test-case.php';
