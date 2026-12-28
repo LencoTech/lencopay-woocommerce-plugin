@@ -1,0 +1,39 @@
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # The merge rule on main requires a check with this name.
+  tests:
+    name: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Pinned, so a new version can't change what runs here.
+      WP_ENV: npx --yes @wordpress/env@12.4.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Start WordPress and WooCommerce
+        run: $WP_ENV start
+
+      - name: Install the test tools
+        run: $WP_ENV run cli --env-cwd="wp-content/plugins/${GITHUB_REPOSITORY#*/}" composer install --no-interaction --no-progress
+
+      - name: Check PHP syntax on PHP 7.4
+        run: $WP_ENV run cli --env-cwd="wp-content/plugins/${GITHUB_REPOSITORY#*/}" bash -c "find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n 1 php -l"
+
+      - name: Run the tests
+        run: $WP_ENV run cli --env-cwd="wp-content/plugins/${GITHUB_REPOSITORY#*/}" vendor/bin/phpunit
+
+      - name: Run the tests with orders in WooCommerce's own tables
+        run: $WP_ENV run cli --env-cwd="wp-content/plugins/${GITHUB_REPOSITORY#*/}" env LENCO_TEST_HPOS=1 vendor/bin/phpunit
