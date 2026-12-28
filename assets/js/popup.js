@@ -30,7 +30,7 @@
                 if ( reply.success ) {
                     window.location.href = reply.data.redirect;
                 } else {
-                    show( reply.data.canRetry ? data.messages.closed : data.messages.unconfirmed, reply.data.canRetry );
+                    show( reply.data.canRetry ? data.messages.unpaid : data.messages.unconfirmed, reply.data.canRetry );
                 }
             } )
             .catch( function () {

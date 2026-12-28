@@ -190,6 +190,10 @@ class WC_Lenco_Popup_Payment {
             $order->set_status( 'failed', __( 'Lenco reports that this payment was not completed.', 'lenco' ) );
         }
         $order->save();
+        // WooCommerce gives back a failed order's stock itself only from version 11.
+        if ( $order->has_status( 'failed' ) ) {
+            wc_maybe_increase_stock_levels( $order->get_id() );
+        }
     }
 
     /**
@@ -249,11 +253,14 @@ class WC_Lenco_Popup_Payment {
         $order_id = $order->get_id();
         clean_post_cache( $order_id );
         $order->get_data_store()->clear_cached_data( array( $order_id ) );
-        return wc_get_order( $order_id );
+        $order = wc_get_order( $order_id );
+        // WooCommerce caches an order's meta separately, and the calls above leave it as it was.
+        $order->read_meta_data( true );
+        return $order;
     }
 
     private function get_references( WC_Order $order ) {
-        return $this->get_list( $order, '_lenco_popup_references' );
+        return wp_list_pluck( $order->get_meta( '_lenco_popup_reference', false ), 'value' );
     }
 
     private function get_list( WC_Order $order, $meta_key ) {

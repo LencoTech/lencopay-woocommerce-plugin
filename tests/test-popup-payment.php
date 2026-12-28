@@ -82,7 +82,31 @@ class Test_Popup_Payment extends Lenco_Test_Case {
 
         $this->assertMatchesRegularExpression( '/^wc-' . $order->get_id() . '-[0-9a-f]{16}$/', $first );
         $this->assertNotSame( $first, $second );
-        $this->assertSame( array( $first, $second ), wc_get_order( $order->get_id() )->get_meta( '_lenco_popup_references' ) );
+        $this->assertEqualsCanonicalizing( array( $first, $second ), $this->saved_references( $order ) );
+    }
+
+    public function test_two_pages_opened_at_once_both_keep_their_reference() {
+        $order     = $this->create_order();
+        $first_tab = wc_get_order( $order->get_id() );
+        $other_tab = wc_get_order( $order->get_id() );
+        $first_tab->get_meta_data();
+        $other_tab->get_meta_data();
+
+        $first  = ( new WC_Gateway_Lenco() )->get_popup_data( $first_tab )['reference'];
+        $second = ( new WC_Gateway_Lenco() )->get_popup_data( $other_tab )['reference'];
+
+        $this->assertEqualsCanonicalizing( array( $first, $second ), $this->saved_references( $order ) );
+    }
+
+    public function test_customer_who_approved_on_their_phone_is_told_not_to_pay_again() {
+        $messages = ( new WC_Gateway_Lenco() )->get_popup_data( $this->create_order() )['messages'];
+
+        $this->assertStringContainsString( 'do not pay again', $messages['closed'] );
+        $this->assertStringNotContainsString( 'do not pay again', $messages['unpaid'] );
+    }
+
+    private function saved_references( WC_Order $order ) {
+        return array_values( wp_list_pluck( wc_get_order( $order->get_id() )->get_meta( '_lenco_popup_reference', false ), 'value' ) );
     }
 
     public function test_popup_data_never_contains_the_secret_key() {
@@ -110,7 +134,7 @@ class Test_Popup_Payment extends Lenco_Test_Case {
         $this->receipt( $order, 'wc_order_wrong' );
 
         $this->assertFalse( wp_script_is( 'lenco-popup', 'enqueued' ) );
-        $this->assertSame( '', wc_get_order( $order->get_id() )->get_meta( '_lenco_popup_references' ) );
+        $this->assertSame( array(), $this->saved_references( $order ) );
     }
 
     public function test_paid_or_on_hold_order_does_not_open_the_popup() {

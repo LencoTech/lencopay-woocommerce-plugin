@@ -99,7 +99,8 @@ class WC_Gateway_Lenco extends WC_Payment_Gateway {
             'messages' => array(
                 'confirming' => __('Confirming your payment. Please keep this page open.', 'lenco'),
                 'unconfirmed' => __('Your payment could not be confirmed. Please do not pay again. Contact the store.', 'lenco'),
-                'closed' => __('You have not completed your payment.', 'lenco'),
+                'closed' => __('You have not completed your payment. If you approved a request on your phone, do not pay again. Contact the store.', 'lenco'),
+                'unpaid' => __('Your payment was not completed.', 'lenco'),
                 'pending' => __('Your payment is still being confirmed. Please do not pay again. Contact the store if you do not hear from them.', 'lenco'),
                 'unavailable' => __('Lenco could not be loaded. Check your connection and try again.', 'lenco'),
             ),
@@ -111,13 +112,12 @@ class WC_Gateway_Lenco extends WC_Payment_Gateway {
     }
 
     /**
-     * Every reference is kept, so a late payment on an earlier attempt still matches the order.
+     * Every reference is kept, so a late payment on an earlier attempt still matches the order. Each has its own row,
+     * so two pages opened at once can't overwrite each other's.
      */
     private function create_reference(WC_Order $order) {
         $reference = 'wc-' . $order->get_id() . '-' . bin2hex(random_bytes(8));
-        $references = array_filter((array) $order->get_meta('_lenco_popup_references'));
-        $references[] = $reference;
-        $order->update_meta_data('_lenco_popup_references', $references);
+        $order->add_meta_data('_lenco_popup_reference', $reference);
         $order->save();
         return $reference;
     }

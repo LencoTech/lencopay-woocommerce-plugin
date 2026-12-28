@@ -299,6 +299,37 @@ class Test_Popup_Confirmation extends Lenco_Test_Case {
         $this->assertSame( 1, did_action( 'woocommerce_payment_complete' ) - $before );
     }
 
+    public function test_payment_held_by_another_request_is_held_once() {
+        $order     = $this->create_order();
+        $reference = $this->reference( $order );
+        $order->set_status( 'completed' );
+        $order->save();
+        $this->lenco_replies( function () use ( $order, $reference ) {
+            $this->add_meta_from_another_request( $order, '_lenco_held_references', array( $reference ) );
+            return $this->payment( $reference );
+        } );
+
+        $this->assertSame( WC_Lenco_Popup_Payment::HELD, $this->confirm( $order ) );
+        $this->assertStringNotContainsString( 'another payment', $this->notes( $order ) );
+    }
+
+    public function test_failed_payment_gives_the_stock_back_on_older_woocommerce() {
+        // WooCommerce does this itself only from version 11.
+        remove_action( 'woocommerce_order_status_failed', 'wc_maybe_increase_stock_levels' );
+        $order     = $this->create_order();
+        $reference = $this->reference( $order );
+        $product   = current( $order->get_items() )->get_product_id();
+        $this->lenco_replies( $this->payment( $reference, array( 'status' => 'pending' ) ) );
+        $this->confirm( $order );
+        $this->assertSame( 9, wc_get_product( $product )->get_stock_quantity() );
+
+        $this->lenco_replies( $this->payment( $reference, array( 'status' => 'failed' ) ) );
+        $this->confirm( $order );
+
+        $this->assertSame( 'failed', $this->status( $order ) );
+        $this->assertSame( 10, wc_get_product( $product )->get_stock_quantity() );
+    }
+
     public function test_recheck_completes_a_late_payment() {
         $order     = $this->create_order();
         $reference = $this->reference( $order );

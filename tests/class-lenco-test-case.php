@@ -43,6 +43,17 @@ abstract class Lenco_Test_Case extends WP_UnitTestCase {
         return $order;
     }
 
+    /** Saves order meta the way another request would, leaving what this request has cached as it was. */
+    protected function add_meta_from_another_request( WC_Order $order, $key, $value ) {
+        global $wpdb;
+        $is_hpos = \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
+        $wpdb->insert( $is_hpos ? $wpdb->prefix . 'wc_orders_meta' : $wpdb->postmeta, array(
+            $is_hpos ? 'order_id' : 'post_id' => $order->get_id(),
+            'meta_key'                        => $key,
+            'meta_value'                      => maybe_serialize( $value ),
+        ) );
+    }
+
     protected function receipt( WC_Order $order, $key = null ) {
         $_GET['key'] = null === $key ? $order->get_order_key() : $key;
         ob_start();
