@@ -23,6 +23,7 @@ function init_lenco_payment_gateway() {
     if (!class_exists('WC_Payment_Gateway')) return;
 
     include_once(plugin_dir_path(__FILE__) . 'includes/lenco-settings.php');
+    include_once(plugin_dir_path(__FILE__) . 'includes/class-wc-lenco-api-client.php');
     include_once(plugin_dir_path(__FILE__) . 'includes/class-wc-lenco-payment-gateway.php');
     include_once(plugin_dir_path(__FILE__) . 'includes/class-wc-lenco-popup-payment.php');
 
@@ -38,6 +39,10 @@ function init_lenco_payment_gateway() {
         $methods[] = 'WC_Gateway_Lenco';
         return $methods;
     }
+}
+
+function lenco_plugin_version() {
+    return get_file_data( LENCO_PLUGIN_FILE, array( 'version' => 'Version' ) )['version'];
 }
 
 function lenco_admin_notices() {

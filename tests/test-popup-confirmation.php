@@ -4,7 +4,7 @@ class Test_Popup_Confirmation extends Lenco_Test_Case {
 
     const PAYMENT_ID = 'qa-test-payment-1';
 
-    private $requests = array();
+    protected $requests = array();
 
     public function set_up() {
         parent::set_up();

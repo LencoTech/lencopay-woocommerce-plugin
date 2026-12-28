@@ -8,6 +8,9 @@ abstract class Lenco_Test_Case extends WP_UnitTestCase {
     const PUBLIC_KEY = 'pub-qa-test';
     const SECRET_KEY = 'qa-test-secret';
 
+    /** Every request made to Lenco since fake_lenco(), as url, method, headers and body. */
+    protected $requests = array();
+
     public function set_up() {
         parent::set_up();
         update_option( 'woocommerce_currency', 'ZMW' );
@@ -24,6 +27,63 @@ abstract class Lenco_Test_Case extends WP_UnitTestCase {
             'channels'        => array( 'card', 'mobile-money' ),
             'environment'     => 'sandbox',
         ), $settings ) );
+    }
+
+    /**
+     * Answers requests to Lenco with these replies, in order. Each is made by reply() or a WP_Error,
+     * or a function that returns one.
+     */
+    protected function fake_lenco( array $replies ) {
+        remove_all_filters( 'pre_http_request' );
+        $this->requests = array();
+        add_filter( 'pre_http_request', function ( $response, $args, $url ) use ( &$replies ) {
+            if ( ! preg_match( '#^https://pay\.(sandbox\.)?lenco\.co/#', $url ) ) {
+                return new WP_Error( 'http_request_failed', 'Not faked' );
+            }
+            $this->requests[] = array(
+                'url'     => $url,
+                'args'    => $args,
+                'method'  => $args['method'],
+                'headers' => $args['headers'],
+                'body'    => json_decode( (string) $args['body'], true ),
+            );
+            $reply = array_shift( $replies );
+            if ( null === $reply ) {
+                return new WP_Error( 'http_request_failed', 'No reply left' );
+            }
+            return $reply instanceof Closure ? $reply( end( $this->requests ) ) : $reply;
+        }, 10, 3 );
+    }
+
+    protected function reply( $body, $code = 200 ) {
+        return array(
+            'headers'  => array(),
+            'body'     => is_string( $body ) ? $body : wp_json_encode( $body ),
+            'response' => array( 'code' => $code, 'message' => '' ),
+            'cookies'  => array(),
+            'filename' => null,
+        );
+    }
+
+    protected function refusal( $error_code, $http_code, $message = 'QA Test message' ) {
+        return $this->reply( array( 'status' => false, 'message' => $message, 'errorCode' => $error_code ), $http_code );
+    }
+
+    /**
+     * Keeps what is logged. Returns an object whose lines hold each entry.
+     */
+    protected function capture_logs() {
+        $logs   = (object) array( 'lines' => array() );
+        $logger = $this->createMock( WC_Logger_Interface::class );
+        foreach ( array( 'error', 'warning', 'info', 'debug' ) as $level ) {
+            $logger->method( $level )->willReturnCallback( function ( $message, $context = array() ) use ( $logs ) {
+                $logs->lines[] = $message . ' ' . wp_json_encode( $context );
+            } );
+        }
+        add_filter( 'woocommerce_logging_class', function () use ( $logger ) {
+            return $logger;
+        } );
+        return $logs;
     }
 
     protected function create_order( $price = '100.00', $status = 'pending' ) {
