@@ -32,6 +32,7 @@ function init_lenco_payment_gateway() {
 
     add_action('admin_notices', 'lenco_admin_notices');
     add_filter('woocommerce_thankyou_order_received_text', 'lenco_order_received_text', 10, 2);
+    add_action('woocommerce_blocks_payment_method_type_registration', 'lenco_register_blocks_support');
     ( new WC_Lenco_Callbacks() )->register();
 
     add_filter('woocommerce_payment_gateways', 'add_lenco_gateway');
@@ -39,6 +40,23 @@ function init_lenco_payment_gateway() {
         $methods[] = 'WC_Gateway_Lenco';
         return $methods;
     }
+}
+
+add_action( 'before_woocommerce_init', 'lenco_declare_compatibility' );
+
+function lenco_declare_compatibility() {
+    if ( ! class_exists( \Automattic\WooCommerce\Utilities\FeaturesUtil::class ) ) {
+        return;
+    }
+    foreach ( array( 'cart_checkout_blocks', 'custom_order_tables' ) as $feature ) {
+        \Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( $feature, LENCO_PLUGIN_FILE, true );
+    }
+}
+
+function lenco_register_blocks_support( $registry ) {
+    // Loaded only here, as the class it extends exists only when Blocks does.
+    include_once( plugin_dir_path( __FILE__ ) . 'includes/class-wc-lenco-blocks-support.php' );
+    $registry->register( new WC_Lenco_Blocks_Support() );
 }
 
 function lenco_plugin_version() {
