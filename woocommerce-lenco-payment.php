@@ -24,6 +24,7 @@ function init_lenco_payment_gateway() {
 
     include_once(plugin_dir_path(__FILE__) . 'includes/lenco-settings.php');
     include_once(plugin_dir_path(__FILE__) . 'includes/class-wc-lenco-api-client.php');
+    include_once(plugin_dir_path(__FILE__) . 'includes/class-wc-lenco-order-payment.php');
     include_once(plugin_dir_path(__FILE__) . 'includes/class-wc-lenco-payment-gateway.php');
     include_once(plugin_dir_path(__FILE__) . 'includes/class-wc-lenco-popup-payment.php');
 
