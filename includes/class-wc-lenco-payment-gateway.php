@@ -38,10 +38,10 @@ class WC_Gateway_Lenco extends WC_Payment_Gateway {
     }
 
     /**
-     * Off until payments are confirmed with Lenco before an order is marked as paid.
+     * Lenco takes payments only in these currencies.
      */
     public function is_available() {
-        return false;
+        return parent::is_available() && in_array(get_woocommerce_currency(), array('ZMW', 'USD', 'KES'), true);
     }
 
     public function payment_fields() {
@@ -93,7 +93,12 @@ class WC_Gateway_Lenco extends WC_Payment_Gateway {
             'amount' => wc_format_decimal($order->get_total(), 2),
             'currency' => $order->get_currency(),
             'channels' => array_values(array_filter((array) $this->channels)),
+            'confirmUrl' => WC_AJAX::get_endpoint('lenco_confirm_payment'),
+            'orderId' => $order->get_id(),
+            'orderKey' => $order->get_order_key(),
             'messages' => array(
+                'confirming' => __('Confirming your payment. Please keep this page open.', 'lenco'),
+                'unconfirmed' => __('Your payment could not be confirmed. Please do not pay again. Contact the store.', 'lenco'),
                 'closed' => __('You have not completed your payment.', 'lenco'),
                 'pending' => __('Your payment is still being confirmed. Please do not pay again. Contact the store if you do not hear from them.', 'lenco'),
                 'unavailable' => __('Lenco could not be loaded. Check your connection and try again.', 'lenco'),

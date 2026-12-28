@@ -9,12 +9,20 @@ class Test_Legacy_Endpoints extends WP_UnitTestCase {
         }
     }
 
-    public function test_lenco_is_unavailable_until_payments_are_verified() {
+    public function test_lenco_is_offered_only_in_currencies_it_accepts() {
         update_option( 'woocommerce_lenco_settings', array( 'enabled' => 'yes' ) );
+        $expected = array( 'ZMW' => true, 'USD' => true, 'KES' => true, 'EUR' => false, 'GBP' => false, 'ZAR' => false );
 
-        $gateway = new WC_Gateway_Lenco();
+        foreach ( $expected as $currency => $available ) {
+            update_option( 'woocommerce_currency', $currency );
+            $this->assertSame( $available, ( new WC_Gateway_Lenco() )->is_available(), $currency );
+        }
+    }
 
-        $this->assertSame( 'yes', $gateway->enabled );
-        $this->assertFalse( $gateway->is_available() );
+    public function test_disabled_gateway_is_not_offered() {
+        update_option( 'woocommerce_currency', 'ZMW' );
+        update_option( 'woocommerce_lenco_settings', array( 'enabled' => 'no' ) );
+
+        $this->assertFalse( ( new WC_Gateway_Lenco() )->is_available() );
     }
 }
