@@ -24,7 +24,8 @@ function lenco_migrate_settings() {
     $is_production = isset( $settings['environment'] ) && 'production' === $settings['environment'];
 
     $settings['test_secret_key'] = ! $is_production && $old_key ? $old_key : lenco_default_test_secret_key();
-    $settings['live_secret_key'] = $is_production ? $old_key : '';
+    // An old production key is an API key, which can't start these payments. Lenco stays hidden until there is a store key.
+    $settings['live_secret_key'] = '';
     update_option( 'woocommerce_lenco_settings', $settings );
 }
 

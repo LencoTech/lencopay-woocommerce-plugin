@@ -19,7 +19,7 @@ class Test_Order_Payment extends Lenco_Test_Case {
     }
 
     private function reference_for( WC_Order $order ) {
-        $reference = $this->payment()->new_reference( $order );
+        $reference = $this->payment()->new_reference( $order, $this->payment()->current_reference( $order ) );
         $this->payment()->save_key_id( $order, $reference );
         return $reference;
     }
@@ -65,11 +65,11 @@ class Test_Order_Payment extends Lenco_Test_Case {
         $order = $this->create_order();
         $this->assertSame( '', $this->payment()->current_reference( $order ) );
 
-        $first = $this->payment()->new_reference( $order );
+        $first = $this->payment()->new_reference( $order, '' );
         $this->assertMatchesRegularExpression( '/^wc-' . $order->get_id() . '-[0-9a-f]{16}$/', $first );
         $this->assertSame( $first, $this->payment()->current_reference( $order ) );
 
-        $second = $this->payment()->new_reference( $order );
+        $second = $this->payment()->new_reference( $order, $first );
         $this->assertNotSame( $first, $second );
         $saved = wc_get_order( $order->get_id() );
         $this->assertSame( $second, $this->payment()->current_reference( $saved ) );
@@ -84,7 +84,30 @@ class Test_Order_Payment extends Lenco_Test_Case {
         $first_tab = wc_get_order( $order->get_id() );
         $other_tab = wc_get_order( $order->get_id() );
 
-        $this->assertSame( $this->payment()->new_reference( $first_tab ), $this->payment()->new_reference( $other_tab ) );
+        $this->assertSame( $this->payment()->new_reference( $first_tab, '' ), $this->payment()->new_reference( $other_tab, '' ) );
+    }
+
+    public function test_first_reference_of_another_request_is_shared() {
+        $order = $this->create_order();
+        wc_get_order( $order->get_id() )->get_meta_data();
+        $other = $this->add_reference_from_another_request( $order );
+
+        $this->assertSame( $other, $this->payment()->new_reference( $order, '' ) );
+    }
+
+    public function test_reference_added_while_waiting_for_lenco_is_kept() {
+        $order     = $this->started_order();
+        $reference = $this->payment()->current_reference( $order );
+        $other     = null;
+        $this->fake_lenco( array( function () use ( $order, $reference, &$other ) {
+            $other = $this->add_reference_from_another_request( $order );
+            return $this->details( $reference, array( 'status' => 'failed' ) );
+        } ) );
+
+        $this->payment()->reconcile( $order->get_id(), $reference );
+
+        $this->assertSame( $order->get_id(), $this->payment()->find_order_id( $other ) );
+        $this->assertSame( $order->get_id(), $this->payment()->find_order_id( $reference ) );
     }
 
     public function test_find_order_id_needs_a_stored_reference() {
@@ -282,6 +305,28 @@ class Test_Order_Payment extends Lenco_Test_Case {
         $this->assertTrue( wc_get_order( $order->get_id() )->needs_payment() );
     }
 
+    public function test_failed_payment_gives_the_stock_back_on_older_woocommerce() {
+        // WooCommerce does this itself only from version 11.
+        remove_action( 'woocommerce_order_status_failed', 'wc_maybe_increase_stock_levels' );
+        $order = $this->started_order();
+        $this->reconcile( $order, array( 'status' => 'pending' ) );
+        $this->assertSame( 9, $this->stock_of( $order ) );
+
+        $this->reconcile( $order, array( 'status' => 'failed' ) );
+
+        $this->assertSame( 'failed', $this->status_of( $order ) );
+        $this->assertSame( 10, $this->stock_of( $order ) );
+    }
+
+    public function test_failed_attempt_that_can_be_retried_on_the_same_page() {
+        $order   = $this->started_order();
+        $changes = array( 'status' => 'failed', 'canRetry' => true );
+
+        $this->assertSame( WC_Lenco_Order_Payment::RETRY, $this->reconcile( $order, $changes ) );
+        $this->assertSame( WC_Lenco_Order_Payment::RETRY, $this->reconcile( $order, $changes ) );
+        $this->assertCount( 1, preg_grep( '/failed/i', $this->notes_of( $order ) ) );
+    }
+
     public function test_failed_payment_leaves_an_order_the_merchant_put_on_hold() {
         $order = $this->started_order( 'on-hold' );
 
@@ -361,7 +406,7 @@ class Test_Order_Payment extends Lenco_Test_Case {
 
     public function test_correcting_a_wrong_key_does_not_hold_the_order() {
         $order     = $this->create_order();
-        $reference = $this->payment( 'qa-test-wrong-key' )->new_reference( $order );
+        $reference = $this->payment( 'qa-test-wrong-key' )->new_reference( $order, '' );
         $this->fake_lenco( array( $this->refusal( 'not_found', 404 ) ) );
 
         $this->assertSame( WC_Lenco_Order_Payment::NOT_FOUND, $this->payment()->reconcile( $order->get_id(), $reference ) );

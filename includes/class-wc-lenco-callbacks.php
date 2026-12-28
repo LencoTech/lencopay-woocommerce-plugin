@@ -17,6 +17,8 @@ class WC_Lenco_Callbacks {
         add_action( 'woocommerce_api_lenco_return', array( $this, 'handle_return' ) );
         add_action( 'woocommerce_api_lenco_webhook', array( $this, 'handle_webhook' ) );
         add_action( self::RECHECK_HOOK, array( $this, 'recheck' ), 10, 2 );
+        // Version 1.2.0's payment window, which a customer may have open while the plugin is updated.
+        add_action( 'wc_ajax_lenco_confirm_payment', array( $this, 'handle_old_popup' ) );
     }
 
     public function handle_webhook(): void {
@@ -65,9 +67,43 @@ class WC_Lenco_Callbacks {
 
     public function recheck( int $order_id, string $reference ): void {
         $order = wc_get_order( $order_id );
+        if ( $order instanceof WC_Order && 'yes' === $order->get_meta( '_lenco_waiting' ) ) {
+            // Version 1.2.0 was waiting for this payment.
+            $order->delete_meta_data( '_lenco_waiting' );
+            $order->save();
+            $order->add_order_note( $this->get_old_payment_note() );
+            return;
+        }
         if ( $order instanceof WC_Order && ( $order->needs_payment() || $order->has_status( array( 'on-hold', 'cancelled' ) ) ) ) {
             ( new WC_Gateway_Lenco() )->get_order_payment()->reconcile( $order_id, $reference );
         }
+    }
+
+    public function handle_old_popup(): void {
+        // phpcs:disable WordPress.Security.NonceVerification.Missing -- The order key is the check.
+        $order_id  = isset( $_POST['order_id'] ) ? absint( $_POST['order_id'] ) : 0;
+        $order_key = isset( $_POST['key'] ) && is_string( $_POST['key'] ) ? wc_clean( wp_unslash( $_POST['key'] ) ) : '';
+        // phpcs:enable
+        $this->hold_for_old_popup( $order_id, $order_key );
+        // The window then asks the customer not to pay again and to contact the store.
+        wp_send_json_error( array( 'canRetry' => false ) );
+    }
+
+    /**
+     * Payments made in the old window can't be checked with a store key, so the merchant has to.
+     */
+    public function hold_for_old_popup( int $order_id, string $order_key ): bool {
+        $order = wc_get_order( $order_id );
+        if ( ! $order instanceof WC_Order || ! $order->key_is_valid( $order_key ) || ! $order->needs_payment() || ! $order->meta_exists( '_lenco_popup_reference' ) ) {
+            return false;
+        }
+        $order->set_status( 'on-hold', $this->get_old_payment_note() );
+        $order->save();
+        return true;
+    }
+
+    private function get_old_payment_note(): string {
+        return __( 'The customer may have paid this order before the plugin was updated, and it cannot be checked here. Look for the payment in your Lenco dashboard. If it was not paid, change this order to pending payment so the customer can pay.', 'lenco' );
     }
 
     /**
@@ -101,6 +137,7 @@ class WC_Lenco_Callbacks {
                 return $this->get_retry_page( $order, __( 'You have not completed your payment. You can try again below.', 'lenco' ) );
 
             case WC_Lenco_Order_Payment::FAILED:
+            case WC_Lenco_Order_Payment::RETRY:
                 return $this->get_retry_page( $order, __( 'Your payment failed. You can try again below.', 'lenco' ) );
 
             case WC_Lenco_Order_Payment::HELD:

@@ -125,7 +125,8 @@ class WC_Gateway_Lenco extends WC_Payment_Gateway {
         }
 
         $payment = $this->get_order_payment();
-        $reference = $payment->current_reference($order);
+        $current = $payment->current_reference($order);
+        $reference = $current;
         if ('' !== $reference && $payment->can_be_paid($order, $reference)) {
             $result = $payment->reconcile($order->get_id(), $reference);
             $order = wc_get_order($order_id);
@@ -135,6 +136,7 @@ class WC_Gateway_Lenco extends WC_Payment_Gateway {
                     return $this->redirect_to($this->get_success_redirect_url($order));
 
                 case WC_Lenco_Order_Payment::OPEN:
+                case WC_Lenco_Order_Payment::RETRY:
                 case WC_Lenco_Order_Payment::NOT_FOUND:
                     break;
 
@@ -161,20 +163,20 @@ class WC_Gateway_Lenco extends WC_Payment_Gateway {
             }
         }
 
+        if ('' === $reference) {
+            $reference = $payment->new_reference($order, $current);
+        }
         return $this->start_payment($order, $payment, $reference);
     }
 
     private function start_payment(WC_Order $order, WC_Lenco_Order_Payment $payment, string $reference) {
         $unavailable = __('We could not reach Lenco. Your order is saved. Please try again in a few minutes, or choose another payment method.', 'lenco');
 
-        if ('' === $reference) {
-            $reference = $payment->new_reference($order);
-        }
         $started = '' === $reference ? null : $this->get_api_client()->start_payment($this->get_payment_payload($order, $reference));
 
         // The earlier page has expired, or the order's total has changed since.
         if (is_wp_error($started) && WC_Lenco_API_Client::REFERENCE_IN_USE === $started->get_error_code()) {
-            $reference = $payment->new_reference($order);
+            $reference = $payment->new_reference($order, $reference);
             $started = '' === $reference ? null : $this->get_api_client()->start_payment($this->get_payment_payload($order, $reference));
         }
 

@@ -121,6 +121,23 @@ abstract class Lenco_Test_Case extends WP_UnitTestCase {
         return $logs;
     }
 
+    /** Adds a payment the way another request would, leaving what this request has cached as it was. */
+    protected function add_reference_from_another_request( WC_Order $order ) {
+        global $wpdb;
+        $is_hpos   = \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
+        $table     = $is_hpos ? $wpdb->prefix . 'wc_orders_meta' : $wpdb->postmeta;
+        $order_row = array( $is_hpos ? 'order_id' : 'post_id' => $order->get_id(), 'meta_key' => '_lenco_references' );
+        $saved     = $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM $table WHERE meta_key = '_lenco_references' AND " . key( $order_row ) . ' = %d', $order->get_id() ) );
+        $reference = 'wc-' . $order->get_id() . '-' . bin2hex( random_bytes( 8 ) );
+        $entries   = array_merge( $saved ? unserialize( $saved ) : array(), array( array( 'reference' => $reference, 'key_id' => '' ) ) );
+        if ( $saved ) {
+            $wpdb->update( $table, array( 'meta_value' => serialize( $entries ) ), $order_row );
+        } else {
+            $wpdb->insert( $table, $order_row + array( 'meta_value' => serialize( $entries ) ) );
+        }
+        return $reference;
+    }
+
     protected function create_order( $price = '100.00', $status = 'pending' ) {
         $product = new WC_Product_Simple();
         $product->set_name( 'QA Test product' );

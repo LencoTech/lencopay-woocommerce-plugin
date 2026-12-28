@@ -171,6 +171,29 @@ class Test_Process_Payment extends Lenco_Test_Case {
         }
     }
 
+    public function test_page_that_still_takes_payment_after_a_failed_attempt_is_reused() {
+        // A new page would leave the customer with two that can both be paid.
+        $order     = $this->create_started_order();
+        $reference = $this->reference_of( $order );
+        $this->fake_lenco( array( $this->payment_is( 'failed', array( 'canRetry' => true ) ), $this->started() ) );
+
+        $this->assertSame( self::PAGE, $this->pay( $order )['redirect'] );
+        $this->assertSame( $reference, $this->requests[1]['body']['reference'] );
+    }
+
+    public function test_two_tabs_that_retry_a_failed_payment_share_the_new_one() {
+        $order = $this->create_started_order();
+        $other = null;
+        $this->fake_lenco( array( function ( $request ) use ( $order, &$other ) {
+            $other = $this->add_reference_from_another_request( $order );
+            return $this->payment_is( 'failed' )( $request );
+        }, $this->started() ) );
+
+        $this->pay( $order );
+
+        $this->assertSame( $other, $this->requests[1]['body']['reference'] );
+    }
+
     public function test_new_reference_when_lenco_says_reference_in_use() {
         $order     = $this->create_started_order();
         $reference = $this->reference_of( $order );

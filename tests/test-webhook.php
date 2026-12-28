@@ -146,6 +146,44 @@ class Test_Webhook extends Lenco_Test_Case {
         }
     }
 
+    private function notes_of( WC_Order $order ) {
+        return wp_list_pluck( wc_get_order_notes( array( 'order_id' => $order->get_id() ) ), 'content' );
+    }
+
+    public function test_merchant_is_told_about_a_payment_that_1_2_0_was_waiting_for() {
+        $order = $this->create_order( '100.00', 'on-hold' );
+        $order->update_meta_data( '_lenco_waiting', 'yes' );
+        $order->save();
+        $this->fake_lenco( array() );
+
+        do_action( 'lenco_recheck_payment', $order->get_id(), 'b0a1c2d3-qa-test' );
+        do_action( 'lenco_recheck_payment', $order->get_id(), 'b0a1c2d3-qa-test' );
+
+        $this->assertSame( 'on-hold', $this->status_of( $order ) );
+        $this->assertCount( 1, preg_grep( '/before the plugin was updated/', $this->notes_of( $order ) ) );
+    }
+
+    public function test_order_paid_in_a_window_open_during_the_update_is_held() {
+        $order = $this->create_order();
+        $this->assertFalse( ( new WC_Lenco_Callbacks() )->hold_for_old_popup( $order->get_id(), $order->get_order_key() ) );
+        $order->add_meta_data( '_lenco_popup_reference', 'wc-1-qa-test' );
+        $order->save();
+
+        $this->assertFalse( ( new WC_Lenco_Callbacks() )->hold_for_old_popup( $order->get_id(), 'wrong-key' ) );
+        $this->assertSame( 'pending', $this->status_of( $order ) );
+
+        $this->assertTrue( ( new WC_Lenco_Callbacks() )->hold_for_old_popup( $order->get_id(), $order->get_order_key() ) );
+        $this->assertSame( 'on-hold', $this->status_of( $order ) );
+        $this->assertCount( 1, preg_grep( '/before the plugin was updated/', $this->notes_of( $order ) ) );
+        $this->assertNotFalse( has_action( 'wc_ajax_lenco_confirm_payment' ) );
+
+        $paid = $this->create_order( '100.00', 'completed' );
+        $paid->add_meta_data( '_lenco_popup_reference', 'wc-1-qa-test' );
+        $paid->save();
+        ( new WC_Lenco_Callbacks() )->hold_for_old_popup( $paid->get_id(), $paid->get_order_key() );
+        $this->assertSame( 'completed', $this->status_of( $paid ) );
+    }
+
     public function test_recheck_does_nothing_once_order_is_paid() {
         $order = $this->create_started_order();
         $order->payment_complete( 'other-payment' );

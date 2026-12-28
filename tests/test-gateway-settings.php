@@ -23,12 +23,15 @@ class Test_Gateway_Settings extends Lenco_Test_Case {
         wp_set_current_user( $user->ID );
     }
 
-    public function test_migration_moves_old_keys_to_the_saved_environment() {
+    public function test_migration_leaves_the_production_key_empty() {
+        // The old key is an API key, which Lenco refuses here, so the merchant must see that a store key is needed.
         update_option( 'woocommerce_lenco_settings', array( 'enabled' => 'yes', 'environment' => 'production', 'secret_key' => 'qa-test-old-live' ) );
 
         lenco_migrate_settings();
 
-        $this->assertSame( 'qa-test-old-live', $this->saved()['live_secret_key'] );
+        $this->assertSame( '', $this->saved()['live_secret_key'] );
+        $this->assertSame( 'qa-test-old-live', $this->saved()['secret_key'] );
+        $this->assertFalse( ( new WC_Gateway_Lenco() )->is_available() );
         $this->assertSame( $this->shared_key(), $this->saved()['test_secret_key'] );
         $this->assertSame( 'yes', $this->saved()['enabled'] );
     }

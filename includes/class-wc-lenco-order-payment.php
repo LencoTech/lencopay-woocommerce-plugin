@@ -21,6 +21,8 @@ class WC_Lenco_Order_Payment {
     /** Cancelled before the customer tried to pay. */
     const UNPAID = 'unpaid';
     const FAILED = 'failed';
+    /** Failed, but the customer can try again on the same payment page. */
+    const RETRY = 'retry';
     const NOT_FOUND = 'not_found';
     /** Lenco doesn't show this payment to the current key, but may have shown it to the one that started it. */
     const KEY_CHANGED = 'key_changed';
@@ -43,11 +45,10 @@ class WC_Lenco_Order_Payment {
     }
 
     /**
-     * Returns '' if the order is busy. If another request has just created one, returns that instead,
-     * so a customer with two tabs can't pay twice.
+     * Replaces the given reference, or creates the first if it is ''. Returns '' if the order is busy. If another request
+     * has already replaced it, returns that one instead, so a customer with two tabs can't pay twice.
      */
-    public function new_reference( WC_Order $order ): string {
-        $seen      = $this->current_reference( $order );
+    public function new_reference( WC_Order $order, string $seen ): string {
         $reference = $this->change( $order->get_id(), function ( WC_Order $saved ) use ( $seen ) {
             $current = $this->current_reference( $saved );
             if ( $current !== $seen ) {
@@ -156,7 +157,7 @@ class WC_Lenco_Order_Payment {
                     return self::UNPAID;
                 }
                 $this->fail( $order, $payment );
-                return self::FAILED;
+                return ! empty( $payment['canRetry'] ) ? self::RETRY : self::FAILED;
 
             default:
                 wc_get_logger()->error(
@@ -289,6 +290,10 @@ class WC_Lenco_Order_Payment {
             $order->set_status( $status, $note );
         }
         $order->save();
+        // WooCommerce gives back a failed order's stock itself only from version 11.
+        if ( $was_on_hold && 'failed' === $status ) {
+            wc_maybe_increase_stock_levels( $order->get_id() );
+        }
         return $was_on_hold;
     }
 
@@ -328,7 +333,12 @@ class WC_Lenco_Order_Payment {
             clean_post_cache( $order_id );
             WC_Data_Store::load( 'order' )->clear_cached_data( array( $order_id ) );
             $order = wc_get_order( $order_id );
-            return $order instanceof WC_Order ? $callback( $order ) : null;
+            if ( ! $order instanceof WC_Order ) {
+                return null;
+            }
+            // WooCommerce caches an order's meta separately, and the calls above leave it as it was.
+            $order->read_meta_data( true );
+            return $callback( $order );
         } finally {
             $wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', $lock ) );
         }

@@ -19,8 +19,9 @@ What changes in 2.0.0:
 To update:
 
 1. Create a store key.
-2. Install 2.0.0 with the steps below. Choose **Replace current with uploaded** when WordPress asks. Your settings are kept.
-3. Enter the store key straight away, then make a small payment to check it.
+2. Pick a quiet time, when nobody is paying. If you have version 1.2.0, first check orders that are **On hold** in your Lenco dashboard, as 2.0.0 can't check payments that 1.2.0 started.
+3. Install 2.0.0 with the steps below. Choose **Replace current with uploaded** when WordPress asks. Your settings are kept.
+4. Enter the store key straight away, then make a small payment to check it.
 
 If you can't use a store key yet, install [version 1.2.0](https://github.com/LencoTech/lencopay-woocommerce-plugin/releases/download/v1.2.0/lencopay-woocommerce-plugin.zip), which is safe and works with your current key.
 

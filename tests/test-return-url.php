@@ -115,6 +115,7 @@ class Test_Return_URL extends Lenco_Test_Case {
             'open'      => $this->payment_is( 'pending', array( 'type' => null ) ),
             'unpaid'    => $this->payment_is( 'failed', array( 'type' => null ) ),
             'failed'    => $this->payment_is( 'failed' ),
+            'retry'     => $this->payment_is( 'failed', array( 'canRetry' => true ) ),
             'not found' => $this->refusal( 'not_found', 404 ),
         );
         foreach ( $results as $name => $reply ) {
