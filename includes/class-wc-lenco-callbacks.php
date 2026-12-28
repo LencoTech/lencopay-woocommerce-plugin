@@ -9,8 +9,65 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class WC_Lenco_Callbacks {
 
+    const RECHECK_HOOK = 'lenco_recheck_payment';
+    /** The first two run before WooCommerce cancels an unpaid order, which it does after an hour by default. */
+    const RECHECK_DELAYS = array( 5 * MINUTE_IN_SECONDS, 30 * MINUTE_IN_SECONDS, DAY_IN_SECONDS );
+
     public function register(): void {
         add_action( 'woocommerce_api_lenco_return', array( $this, 'handle_return' ) );
+        add_action( 'woocommerce_api_lenco_webhook', array( $this, 'handle_webhook' ) );
+        add_action( self::RECHECK_HOOK, array( $this, 'recheck' ), 10, 2 );
+    }
+
+    public function handle_webhook(): void {
+        $signature = isset( $_SERVER['HTTP_X_LENCO_SIGNATURE'] ) ? wc_clean( wp_unslash( $_SERVER['HTTP_X_LENCO_SIGNATURE'] ) ) : '';
+        status_header( $this->process_webhook( (string) file_get_contents( 'php://input' ), $signature ) );
+        exit;
+    }
+
+    /**
+     * Returns the HTTP status to answer with. Lenco sends the webhook again after an error.
+     */
+    public function process_webhook( string $raw_body, string $signature ): int {
+        $gateway    = new WC_Gateway_Lenco();
+        $secret_key = $gateway->get_secret_key();
+        if ( '' === $secret_key || ! hash_equals( hash_hmac( 'sha512', $raw_body, hash( 'sha256', $secret_key ) ), $signature ) ) {
+            return 401;
+        }
+
+        $body      = json_decode( $raw_body, true );
+        $event     = isset( $body['event'] ) ? $body['event'] : '';
+        $reference = isset( $body['data']['reference'] ) ? $body['data']['reference'] : '';
+        if ( ! in_array( $event, array( 'collection.successful', 'collection.failed' ), true ) || ! is_string( $reference ) ) {
+            return 200;
+        }
+
+        $payment  = $gateway->get_order_payment();
+        $order_id = $payment->find_order_id( $reference );
+        if ( ! $order_id ) {
+            return 200;
+        }
+        return WC_Lenco_Order_Payment::UNKNOWN === $payment->reconcile( $order_id, $reference ) ? 500 : 200;
+    }
+
+    /**
+     * Covers customers who don't come back, when no webhook arrives either.
+     */
+    public function schedule_rechecks( int $order_id, string $reference ): void {
+        $args = array( $order_id, $reference );
+        if ( false !== as_next_scheduled_action( self::RECHECK_HOOK, $args ) ) {
+            return;
+        }
+        foreach ( self::RECHECK_DELAYS as $delay ) {
+            as_schedule_single_action( time() + $delay, self::RECHECK_HOOK, $args, 'lenco' );
+        }
+    }
+
+    public function recheck( int $order_id, string $reference ): void {
+        $order = wc_get_order( $order_id );
+        if ( $order instanceof WC_Order && ( $order->needs_payment() || $order->has_status( array( 'on-hold', 'cancelled' ) ) ) ) {
+            ( new WC_Gateway_Lenco() )->get_order_payment()->reconcile( $order_id, $reference );
+        }
     }
 
     /**

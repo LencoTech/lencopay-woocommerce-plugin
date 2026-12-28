@@ -82,6 +82,11 @@ function lenco_payment_gateway_settings() {
             'description' => 'URL to redirect after a successful payment. <br>Leave this field blank, to use the WooCommerce thank you page.',
             'default' => '',
         ),
+        'webhook' => array(
+            'title' => 'Webhook URL',
+            'type' => 'title',
+            'description' => 'Set this as the webhook URL of your store key in Lenco, so orders are updated even when a customer closes the payment page: <br><code>' . esc_html( WC()->api_request_url( 'lenco_webhook' ) ) . '</code>',
+        ),
     );
 }
 ?>

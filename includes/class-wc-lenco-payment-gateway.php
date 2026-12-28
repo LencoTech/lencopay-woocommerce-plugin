@@ -201,6 +201,7 @@ class WC_Gateway_Lenco extends WC_Payment_Gateway {
         if (null === $started || !$payment->save_key_id($order, $reference)) {
             return $this->refuse($unavailable);
         }
+        (new WC_Lenco_Callbacks())->schedule_rechecks($order->get_id(), $reference);
         return $this->redirect_to($started['paymentUrl']);
     }
 
