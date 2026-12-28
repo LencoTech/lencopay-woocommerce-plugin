@@ -4,6 +4,8 @@ Plugin Name: Lenco Payment Gateway
 Description: A WooCommerce plugin to integrate Lenco payment gateway.
 Version: 1.2.0
 Author: Lenco Technologies Inc.
+Requires PHP: 7.4
+Requires Plugins: woocommerce
 */
 
 // Exit if accessed directly
@@ -24,6 +26,9 @@ function init_lenco_payment_gateway() {
     include_once(plugin_dir_path(__FILE__) . 'includes/class-wc-lenco-payment-gateway.php');
     include_once(plugin_dir_path(__FILE__) . 'includes/class-wc-lenco-popup-payment.php');
 
+    lenco_migrate_settings();
+
+    add_action('admin_notices', 'lenco_admin_notices');
     add_action('woocommerce_receipt_lenco', 'lenco_receipt_page');
     add_action('wc_ajax_lenco_confirm_payment', 'lenco_confirm_payment');
     add_action(WC_Lenco_Popup_Payment::RECHECK_HOOK, 'lenco_recheck_payment', 10, 2);
@@ -32,6 +37,24 @@ function init_lenco_payment_gateway() {
     function add_lenco_gateway($methods) {
         $methods[] = 'WC_Gateway_Lenco';
         return $methods;
+    }
+}
+
+function lenco_admin_notices() {
+    if ( ! current_user_can( 'manage_woocommerce' ) ) {
+        return;
+    }
+    $gateway = new WC_Gateway_Lenco();
+    if ( 'yes' !== $gateway->enabled ) {
+        return;
+    }
+
+    $error = $gateway->get_configuration_error();
+    if ( '' !== $error ) {
+        echo '<div class="notice notice-error"><p>' . esc_html( $error ) . '</p></div>';
+    }
+    if ( $gateway->is_sandbox() ) {
+        echo '<div class="notice notice-warning"><p>' . esc_html__( 'Lenco is in sandbox mode. Test payments will mark orders as paid.', 'lenco' ) . '</p></div>';
     }
 }
 

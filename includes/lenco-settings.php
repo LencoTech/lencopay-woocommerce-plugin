@@ -4,6 +4,24 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
+/**
+ * Settings saved before 2.0.0 had one key for both environments. Both old keys stay saved, so 1.2.0 can be reinstalled.
+ */
+function lenco_migrate_settings() {
+    $settings = get_option( 'woocommerce_lenco_settings' );
+    if ( ! is_array( $settings ) || isset( $settings['test_secret_key'] ) || isset( $settings['live_secret_key'] ) ) {
+        return;
+    }
+
+    $fields        = lenco_payment_gateway_settings();
+    $old_key       = isset( $settings['secret_key'] ) ? $settings['secret_key'] : '';
+    $is_production = isset( $settings['environment'] ) && 'production' === $settings['environment'];
+
+    $settings['test_secret_key'] = ! $is_production && $old_key ? $old_key : $fields['test_secret_key']['default'];
+    $settings['live_secret_key'] = $is_production ? $old_key : '';
+    update_option( 'woocommerce_lenco_settings', $settings );
+}
+
 function lenco_payment_gateway_settings() {
     return array(
         'enabled' => array(
@@ -25,16 +43,27 @@ function lenco_payment_gateway_settings() {
             'description' => 'Description that the user sees during checkout.',
             'default' => 'Pay securely using your debit or credit card with Lenco.',
         ),
-        'public_key' => array(
-            'title' => 'Lenco Public Key',
-            'type' => 'text',
-            'description' => 'Enter your Lenco public key.',
-            'default' => 'pub-88dd921c0ecd73590459a1dd5a9343c77db0f3c344f222b9',
+        'environment' => array(
+            'title' => 'Environment',
+            'type' => 'select',
+            'description' => 'Use Sandbox for test payments, which take no money but still mark orders as paid. Use Production to take real payments.',
+            'options' => array(
+                'production' => 'Production',
+                'sandbox' => 'Sandbox',
+            ),
+            'default' => 'sandbox',
         ),
-        'secret_key' => array(
-            'title' => 'Lenco Secret Key',
-            'type' => 'text',
-            'description' => 'Enter your Lenco Secret key.',
+        'live_secret_key' => array(
+            'title' => 'Production Store Key',
+            'type' => 'password',
+            'description' => 'Create a store key on the Store checkout page of your Lenco dashboard and paste its secret key here.',
+            'default' => '',
+        ),
+        'test_secret_key' => array(
+            'title' => 'Sandbox Store Key',
+            'type' => 'password',
+            'description' => 'Used only for test payments. You can keep the shared key that is already filled in.',
+            // Lenco's public sandbox key, shared by every store. It can't take real payments.
             'default' => '993bed87f9d592566a6cce2cefd79363d1b7e95af3e1e6642b294ce5fc8c59f6',
         ),
         'channels' => array(
@@ -52,16 +81,6 @@ function lenco_payment_gateway_settings() {
             'type' => 'text',
             'description' => 'URL to redirect after a successful payment. <br>Leave this field blank, to use the WooCommerce thank you page.',
             'default' => '',
-        ),
-        'environment' => array(
-            'title' => 'Environment',
-            'type' => 'select',
-            'description' => 'Select the environment for transactions.',
-            'options' => array(
-                'production' => 'Production',
-                'sandbox' => 'Sandbox',
-            ),
-            'default' => 'sandbox',
         ),
     );
 }

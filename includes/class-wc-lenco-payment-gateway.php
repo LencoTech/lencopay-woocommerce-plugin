@@ -37,11 +37,38 @@ class WC_Gateway_Lenco extends WC_Payment_Gateway {
         $this->form_fields = lenco_payment_gateway_settings();
     }
 
-    /**
-     * Lenco takes payments only in these currencies.
-     */
     public function is_available() {
-        return parent::is_available() && in_array(get_woocommerce_currency(), array('ZMW', 'USD', 'KES'), true);
+        return parent::is_available() && '' === $this->get_configuration_error();
+    }
+
+    public function is_sandbox() {
+        return 'production' !== $this->environment;
+    }
+
+    public function get_secret_key() {
+        return trim($this->get_option($this->is_sandbox() ? 'test_secret_key' : 'live_secret_key'));
+    }
+
+    /**
+     * Says why Lenco can't be offered to customers, or '' when it can.
+     */
+    public function get_configuration_error() {
+        $secret_key = $this->get_secret_key();
+        if ('' === $secret_key) {
+            return $this->is_sandbox()
+                ? __('Lenco is hidden at checkout because the sandbox store key is missing.', 'lenco')
+                : __('Lenco is hidden at checkout because the production store key is missing. Create a store key on the Store checkout page of your Lenco dashboard.', 'lenco');
+        }
+        if (!$this->is_sandbox() && $secret_key === $this->form_fields['test_secret_key']['default']) {
+            return __('Lenco is hidden at checkout because the production store key is the shared sandbox key, which cannot take real payments. Create a store key on the Store checkout page of your Lenco dashboard.', 'lenco');
+        }
+
+        $currency = get_woocommerce_currency();
+        if (!in_array($currency, array('ZMW', 'USD', 'KES'), true)) {
+            /* translators: %s: currency code */
+            return sprintf(__('Lenco is hidden at checkout because it does not take payments in %s. It takes ZMW, USD and KES.', 'lenco'), $currency);
+        }
+        return '';
     }
 
     public function payment_fields() {

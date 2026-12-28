@@ -16,12 +16,13 @@ abstract class Lenco_Test_Case extends WP_UnitTestCase {
 
     protected function save_settings( array $settings = array() ) {
         update_option( 'woocommerce_lenco_settings', array_merge( array(
-            'enabled'     => 'yes',
-            'title'       => 'Pay with Lenco',
-            'public_key'  => self::PUBLIC_KEY,
-            'secret_key'  => self::SECRET_KEY,
-            'channels'    => array( 'card', 'mobile-money' ),
-            'environment' => 'sandbox',
+            'enabled'         => 'yes',
+            'title'           => 'Pay with Lenco',
+            'public_key'      => self::PUBLIC_KEY,
+            'test_secret_key' => self::SECRET_KEY,
+            'live_secret_key' => '',
+            'channels'        => array( 'card', 'mobile-money' ),
+            'environment'     => 'sandbox',
         ), $settings ) );
     }
 
