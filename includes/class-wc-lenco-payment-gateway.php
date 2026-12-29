@@ -6,9 +6,7 @@ if (!defined('ABSPATH')) {
 
 class WC_Gateway_Lenco extends WC_Payment_Gateway {
     private $public_key;
-    private $secret_key;
     private $channels;
-    private $currency;
     private $environment;
     private $success_url;
 
@@ -27,9 +25,7 @@ class WC_Gateway_Lenco extends WC_Payment_Gateway {
         $this->description = $this->get_option('description');
         $this->enabled = $this->get_option('enabled');
         $this->public_key = $this->get_option('public_key');
-        $this->secret_key = $this->get_option('secret_key');
         $this->channels = $this->get_option('channels');
-        $this->currency = $this->get_option('currency', 'ZMW');
         $this->environment = $this->get_option('environment', 'sandbox');
         $this->success_url = $this->get_option('success_url');
 
@@ -41,10 +37,89 @@ class WC_Gateway_Lenco extends WC_Payment_Gateway {
         $this->form_fields = lenco_payment_gateway_settings();
     }
 
+    /**
+     * Lenco takes payments only in these currencies.
+     */
+    public function is_available() {
+        return parent::is_available() && in_array(get_woocommerce_currency(), array('ZMW', 'USD', 'KES'), true);
+    }
+
     public function payment_fields() {
         if ($this->description) {
             echo wpautop(wptexturize($this->description));
         }
+    }
+
+    public function process_payment($order_id) {
+        return array(
+            'result' => 'success',
+            'redirect' => wc_get_order($order_id)->get_checkout_payment_url(true),
+        );
+    }
+
+    /**
+     * Opens the Lenco popup on WooCommerce's payment page for an order.
+     */
+    public function receipt_page($order_id) {
+        $order = wc_get_order($order_id);
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The order key is the check.
+        $order_key = isset($_GET['key']) ? wc_clean(wp_unslash($_GET['key'])) : '';
+
+        if (!$order instanceof WC_Order || !$order->key_is_valid($order_key) || !$order->needs_payment()) {
+            return;
+        }
+
+        if (!$order->get_billing_email()) {
+            echo '<p>' . esc_html__('This order has no email address, which Lenco needs to take a payment. Please contact the store.', 'lenco') . '</p>';
+            return;
+        }
+
+        $version = get_file_data(LENCO_PLUGIN_FILE, array('version' => 'Version'))['version'];
+        wp_enqueue_script('lenco-inline', $this->get_base_url() . '/js/v1/inline.js', array(), null, true);
+        wp_enqueue_script('lenco-popup', plugins_url('assets/js/popup.js', LENCO_PLUGIN_FILE), array('lenco-inline'), $version, true);
+        wp_localize_script('lenco-popup', 'lenco_popup', $this->get_popup_data($order));
+
+        echo '<div id="lenco-popup">'
+            . '<p class="lenco-popup-message" role="status">' . esc_html__('Complete your payment in the Lenco window.', 'lenco') . '</p>'
+            . '<button type="button" class="button alt" hidden>' . esc_html__('Pay with Lenco', 'lenco') . '</button>'
+            . '</div>';
+    }
+
+    public function get_popup_data(WC_Order $order) {
+        return array(
+            'key' => $this->public_key,
+            'reference' => $this->create_reference($order),
+            'email' => $order->get_billing_email(),
+            'amount' => wc_format_decimal($order->get_total(), 2),
+            'currency' => $order->get_currency(),
+            'channels' => array_values(array_filter((array) $this->channels)),
+            'confirmUrl' => WC_AJAX::get_endpoint('lenco_confirm_payment'),
+            'orderId' => $order->get_id(),
+            'orderKey' => $order->get_order_key(),
+            'messages' => array(
+                'confirming' => __('Confirming your payment. Please keep this page open.', 'lenco'),
+                'unconfirmed' => __('Your payment could not be confirmed. Please do not pay again. Contact the store.', 'lenco'),
+                'closed' => __('You have not completed your payment. If you approved a request on your phone, do not pay again. Contact the store.', 'lenco'),
+                'unpaid' => __('Your payment was not completed.', 'lenco'),
+                'pending' => __('Your payment is still being confirmed. Please do not pay again. Contact the store if you do not hear from them.', 'lenco'),
+                'unavailable' => __('Lenco could not be loaded. Check your connection and try again.', 'lenco'),
+            ),
+        );
+    }
+
+    public function get_base_url() {
+        return $this->environment === 'production' ? 'https://pay.lenco.co' : 'https://pay.sandbox.lenco.co';
+    }
+
+    /**
+     * Every reference is kept, so a late payment on an earlier attempt still matches the order. Each has its own row,
+     * so two pages opened at once can't overwrite each other's.
+     */
+    private function create_reference(WC_Order $order) {
+        $reference = 'wc-' . $order->get_id() . '-' . bin2hex(random_bytes(8));
+        $order->add_meta_data('_lenco_popup_reference', $reference);
+        $order->save();
+        return $reference;
     }
 
     public function get_success_redirect_url($order) {
@@ -57,4 +132,3 @@ class WC_Gateway_Lenco extends WC_Payment_Gateway {
     }
 }
 
-?>

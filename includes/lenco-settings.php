@@ -53,19 +53,6 @@ function lenco_payment_gateway_settings() {
             'description' => 'URL to redirect after a successful payment. <br>Leave this field blank, to use the WooCommerce thank you page.',
             'default' => '',
         ),
-        'currency' => array(
-            'title' => 'Currency',
-            'type' => 'select',
-            'description' => 'Select the currency for transactions.',
-            'options' => array(
-                'ZMW' => 'Zambian Kwacha',
-                'EUR' => 'Euro',
-                'GBP' => 'British Pound',
-                'USD' => 'US Dollar',
-                'ZAR' => 'South African Rand',
-            ),
-            'default' => 'ZMW',
-        ),
         'environment' => array(
             'title' => 'Environment',
             'type' => 'select',
