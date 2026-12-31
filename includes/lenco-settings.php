@@ -8,7 +8,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The sandbox key every new store starts with. It is public and moves no real money.
  */
 function lenco_default_test_secret_key() {
-    return '993bed87f9d592566a6cce2cefd79363d1b7e95af3e1e6642b294ce5fc8c59f6';
+    return 'c911966878a0bb755f4b6e368fc09165d33f806b7f07cf2c1e08641cc9d4b6eb';
 }
 
 /**
