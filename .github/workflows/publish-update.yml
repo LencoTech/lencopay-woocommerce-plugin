@@ -1,0 +1,119 @@
+name: publish-update
+
+# Publishes https://plugins.lenco.co/woocommerce/update.json, which every store reads to learn about new versions.
+# If any step before publishing fails, stores keep seeing the file that is there now.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The published version to offer, such as 2.0.0
+        required: true
+        type: string
+      reason:
+        description: Why this is run by hand
+        required: true
+        type: choice
+        options:
+          - Try a release again
+          - First release, no update file exists yet
+          - Withdraw a bad version by offering an earlier one
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-update
+  cancel-in-progress: false
+
+env:
+  UPDATE_FILE: https://plugins.lenco.co/woocommerce/update.json
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    env:
+      REASON: ${{ inputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the version
+        id: version
+        env:
+          REQUESTED: ${{ inputs.version || github.event.release.tag_name }}
+        run: |
+          version=${REQUESTED#v}
+          [[ $version =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] || { echo "::error::'$REQUESTED' is not a version like 2.0.0."; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Download the ZIP as a store would
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --output release.zip \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/lencopay-woocommerce-plugin.zip"
+
+      - name: Read the file stores see now
+        run: |
+          status=$(curl --silent --show-error --retry 5 --output current.json --write-out '%{http_code}' "$UPDATE_FILE") || status=000
+          case "$status" in
+            200) ;;
+            404)
+              # Only a person can say that a missing file is expected.
+              [[ $REASON == 'First release'* ]] || { echo "::error::$UPDATE_FILE is missing."; exit 1; }
+              rm -f current.json
+              ;;
+            *)
+              echo "::error::$UPDATE_FILE answered with $status, so the versions can't be compared."
+              exit 1
+              ;;
+          esac
+
+      - name: Build the new file
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          current=
+          if [[ -f current.json && $REASON != Withdraw* ]]; then current=current.json; fi
+          # Each run replaces the whole site. A file for another plugin must be added here too.
+          mkdir -p site/woocommerce
+          bash bin/build-update-json.sh "$VERSION" release.zip "$current" site/woocommerce/update.json
+          cat site/woocommerce/update.json
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: https://plugins.lenco.co/woocommerce/update.json
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+      - name: Wait until stores see the new version
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          for _ in $(seq 60); do
+            if curl --fail --silent --max-time 10 "$UPDATE_FILE" | grep -qF "\"version\": \"$VERSION\""; then
+              echo "Stores are offered $VERSION."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::$UPDATE_FILE does not show $VERSION after 15 minutes."
+          exit 1
